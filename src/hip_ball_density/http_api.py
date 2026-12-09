@@ -14,6 +14,7 @@ from hip_ball_density.hip_checkpoint_wal import (
     RetractedBatchError,
     StaleRevisionError,
 )
+from hip_ball_density.shadow_trial_router import ShadowTrialError
 
 
 ROUTE_CATALOG: tuple[dict[str, str], ...] = (
@@ -23,6 +24,10 @@ ROUTE_CATALOG: tuple[dict[str, str], ...] = (
     {"method": "POST", "path": "/api/v1/hip/batches", "summary": "Ingest, reduce, gate, and commit HIP batch"},
     {"method": "POST", "path": "/api/v1/hip/policies/rollback", "summary": "Rollback policy or retract late batch"},
     {"method": "GET", "path": "/api/v1/hip/audit", "summary": "Query WAL audit events and checkpoints"},
+    {"method": "POST", "path": "/api/v1/hip/shadow/trials", "summary": "Start a dual-run shadow canary trial"},
+    {"method": "GET", "path": "/api/v1/hip/shadow/trials/current", "summary": "Current shadow trial status and underburn warnings"},
+    {"method": "POST", "path": "/api/v1/hip/shadow/batches", "summary": "Evaluate one furnace batch in shadow without touching production"},
+    {"method": "POST", "path": "/api/v1/hip/shadow/abort", "summary": "Abort a running shadow trial"},
 )
 
 
@@ -61,7 +66,17 @@ class HipHttpRouter:
         if upper_method == "GET" and path == "/api/v1/hip/audit":
             return HTTPStatus.OK, self._coordinator.get_audit_snapshot()
 
-        if upper_method == "POST" and path in {"/api/v1/hip/batches", "/api/v1/hip/policies/rollback"}:
+        if upper_method == "GET" and path == "/api/v1/hip/shadow/trials/current":
+            return HTTPStatus.OK, self._coordinator.get_shadow_trial()
+
+        shadow_post_paths = {
+            "/api/v1/hip/batches",
+            "/api/v1/hip/policies/rollback",
+            "/api/v1/hip/shadow/trials",
+            "/api/v1/hip/shadow/batches",
+            "/api/v1/hip/shadow/abort",
+        }
+        if upper_method == "POST" and path in shadow_post_paths:
             try:
                 payload = json.loads(body_bytes.decode("utf-8") or "{}")
                 if not isinstance(payload, dict):
@@ -72,8 +87,14 @@ class HipHttpRouter:
             try:
                 if path == "/api/v1/hip/batches":
                     return HTTPStatus.OK, self._coordinator.process_batch_payload(payload)
-                return HTTPStatus.OK, self._coordinator.rollback_or_retract(payload)
-            except (StaleRevisionError, PolicyMismatchError, RetractedBatchError) as exc:
+                if path == "/api/v1/hip/policies/rollback":
+                    return HTTPStatus.OK, self._coordinator.rollback_or_retract(payload)
+                if path == "/api/v1/hip/shadow/trials":
+                    return HTTPStatus.OK, self._coordinator.start_shadow_trial(payload)
+                if path == "/api/v1/hip/shadow/batches":
+                    return HTTPStatus.OK, self._coordinator.evaluate_shadow_batch(payload)
+                return HTTPStatus.OK, self._coordinator.abort_shadow_trial(payload)
+            except (StaleRevisionError, PolicyMismatchError, RetractedBatchError, ShadowTrialError) as exc:
                 return HTTPStatus.CONFLICT, {"error": "version_or_revision_conflict", "detail": str(exc)}
             except (KeyError, TypeError, ValueError) as exc:
                 return HTTPStatus.BAD_REQUEST, {"error": "validation_error", "detail": str(exc)}

@@ -25,5 +25,15 @@
     -999.0,
     -9999.0,
     999999.0
-  ]
+  ],
+  "shadow_trial_defaults": {
+    "min_evaluated_furnaces": 6,
+    "parity_tolerance": 1e-10,
+    "max_underburn_disagreements": 0,
+    "max_budget_breaches": 0,
+    "max_shadow_elapsed_ms": 8000.0,
+    "max_shadow_peak_kb": 65536.0,
+    "guard_observation_batches": 3,
+    "max_retained_results": 256
+  }
 }

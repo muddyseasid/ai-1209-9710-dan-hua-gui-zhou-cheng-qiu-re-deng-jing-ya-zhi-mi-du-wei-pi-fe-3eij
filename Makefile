@@ -1,4 +1,4 @@
-.PHONY: test demo bench fault-replay serve
+.PHONY: test demo bench fault-replay shadow-demo serve
 
 PYTHONPATH_VAL := src
 
@@ -13,6 +13,9 @@ bench:
 
 fault-replay:
 	PYTHONPATH=$(PYTHONPATH_VAL) python3 -m hip_ball_density.cli fault-replay
+
+shadow-demo:
+	PYTHONPATH=$(PYTHONPATH_VAL) python3 -m hip_ball_density.cli shadow-demo
 
 serve:
 	PYTHONPATH=$(PYTHONPATH_VAL) python3 -m hip_ball_density.cli serve --host 0.0.0.0 --port 8000
